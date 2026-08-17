@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cold Email Sender</title>
+<style>
+  :root{
+    --bg:#f7f7f5;
+    --panel:#ffffff;
+    --ink:#1b1b1b;
+    --muted:#6b6b6b;
+    --line:#e2e2e0;
+    --accent:#2454ff;
+    --accent-ink:#ffffff;
+    --sent:#1a8a4a;
+    --sent-bg:#eaf7ee;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    padding:32px 16px 80px;
+  }
+  .wrap{max-width:760px;margin:0 auto;}
+  h1{font-size:1.4rem;margin:0 0 4px;}
+  .sub{color:var(--muted);font-size:0.9rem;margin:0 0 28px;}
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:10px;
+    padding:20px;
+    margin-bottom:20px;
+  }
+  label{display:block;font-size:0.8rem;font-weight:600;margin-bottom:6px;color:var(--ink);}
+  .hint{font-size:0.78rem;color:var(--muted);margin:-2px 0 8px;}
+  input[type=text], textarea{
+    width:100%;
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:10px 12px;
+    font-size:0.92rem;
+    font-family:inherit;
+    color:var(--ink);
+    background:#fdfdfc;
+  }
+  textarea{resize:vertical;min-height:90px;}
+  .row{display:flex;gap:16px;flex-wrap:wrap;}
+  .row > div{flex:1;min-width:220px;}
+  .field{margin-bottom:16px;}
+  .field:last-child{margin-bottom:0;}
+  button.primary{
+    background:var(--accent);
+    color:var(--accent-ink);
+    border:none;
+    border-radius:6px;
+    padding:11px 18px;
+    font-size:0.92rem;
+    font-weight:600;
+    cursor:pointer;
+  }
+  button.primary:hover{opacity:0.92;}
+  .list{display:flex;flex-direction:column;gap:8px;margin-top:4px;}
+  .item{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:12px;
+    border:1px solid var(--line);
+    border-radius:8px;
+    padding:10px 14px;
+    background:var(--panel);
+  }
+  .item.sent{background:var(--sent-bg);border-color:#bfe6cc;}
+  .item .who{font-size:0.88rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .item .who .name{color:var(--muted);font-size:0.78rem;display:block;}
+  .item a.sendbtn{
+    flex-shrink:0;
+    text-decoration:none;
+    font-size:0.82rem;
+    font-weight:600;
+    padding:7px 14px;
+    border-radius:6px;
+    background:var(--ink);
+    color:#fff;
+  }
+  .item.sent a.sendbtn{background:var(--sent);}
+  .item .tick{color:var(--sent);font-size:0.85rem;font-weight:600;display:none;}
+  .item.sent .tick{display:inline;}
+  .empty{color:var(--muted);font-size:0.85rem;padding:8px 2px;}
+  .note{font-size:0.78rem;color:var(--muted);margin-top:14px;line-height:1.5;}
+  .placeholder-tag{
+    display:inline-block;
+    background:#eef1ff;
+    color:var(--accent);
+    border-radius:4px;
+    padding:1px 6px;
+    font-size:0.75rem;
+    font-family:ui-monospace,monospace;
+    margin-right:4px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Cold Email Sender</h1>
+  <p class="sub">Write your template once, paste your recipient list, then click each name to open a pre-filled, individually addressed draft. Attach your resume once per send &mdash; browsers don't allow auto-attaching files.</p>
+
+  <div class="panel">
+    <div class="field">
+      <label>Subject</label>
+      <div class="hint">Use <span class="placeholder-tag">{{name}}</span> and <span class="placeholder-tag">{{company}}</span> if you want them swapped in automatically.</div>
+      <input type="text" id="subject" placeholder="Application for [Role] &ndash; {{name}}">
+    </div>
+    <div class="field">
+      <label>Body</label>
+      <textarea id="body" placeholder="Hi {{name}},&#10;&#10;I'm reaching out regarding opportunities at {{company}}...&#10;&#10;I've attached my resume for your review.&#10;&#10;Best,&#10;Your Name"></textarea>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="field">
+      <label>Recipients</label>
+      <div class="hint">One per line. Format: <code>email</code> or <code>email, Name</code> or <code>email, Name, Company</code></div>
+      <textarea id="recipients" placeholder="hr1@company.com, Priya, Company A&#10;hr2@company.com, Rahul, Company B&#10;hr3@company.com"></textarea>
+    </div>
+    <button class="primary" id="generate">Generate send list</button>
+  </div>
+
+  <div class="panel" id="listPanel" style="display:none;">
+    <label>Click to send &mdash; each opens a separate draft to one recipient only</label>
+    <div class="list" id="list"></div>
+    <div class="note">Clicking a button opens your default mail app (Gmail/Outlook/Mail) with subject and body filled in for that one person. Attach your resume, hit send, come back and click the next one. Rows turn green once clicked, so you can track progress &mdash; this list resets if you reload the page.</div>
+  </div>
+</div>
+
+<script>
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+document.getElementById('generate').addEventListener('click', function(){
+  const subjTpl = document.getElementById('subject').value || '';
+  const bodyTpl = document.getElementById('body').value || '';
+  const raw = document.getElementById('recipients').value.trim();
+  const listEl = document.getElementById('list');
+  const panel = document.getElementById('listPanel');
+  listEl.innerHTML = '';
+
+  if(!raw){
+    listEl.innerHTML = '<div class="empty">Paste at least one recipient above.</div>';
+    panel.style.display = 'block';
+    return;
+  }
+
+  const lines = raw.split('\n').map(l => l.trim()).filter(Boolean);
+
+  lines.forEach((line, i) => {
+    const parts = line.split(',').map(p => p.trim());
+    const email = parts[0] || '';
+    const name = parts[1] || '';
+    const company = parts[2] || '';
+
+    if(!email || !email.includes('@')){
+      return;
+    }
+
+    let subj = subjTpl.replaceAll('{{name}}', name).replaceAll('{{company}}', company);
+    let body = bodyTpl.replaceAll('{{name}}', name).replaceAll('{{company}}', company);
+
+    const mailto = 'mailto:' + encodeURIComponent(email)
+      + '?subject=' + encodeURIComponent(subj)
+      + '&body=' + encodeURIComponent(body);
+
+    const item = document.createElement('div');
+    item.className = 'item';
+    item.id = 'item-' + i;
+
+    const who = document.createElement('div');
+    who.className = 'who';
+    who.innerHTML = escapeHtml(email) + (name || company ? '<span class="name">' + escapeHtml([name, company].filter(Boolean).join(' &middot; ')) + '</span>' : '');
+
+    const right = document.createElement('div');
+    right.style.display = 'flex';
+    right.style.alignItems = 'center';
+    right.style.gap = '10px';
+
+    const tick = document.createElement('span');
+    tick.className = 'tick';
+    tick.textContent = '✓ opened';
+
+    const btn = document.createElement('a');
+    btn.className = 'sendbtn';
+    btn.href = mailto;
+    btn.textContent = 'Open draft';
+    btn.addEventListener('click', function(){
+      item.classList.add('sent');
+    });
+
+    right.appendChild(tick);
+    right.appendChild(btn);
+    item.appendChild(who);
+    item.appendChild(right);
+    listEl.appendChild(item);
+  });
+
+  if(!listEl.children.length){
+    listEl.innerHTML = '<div class="empty">No valid email addresses found &mdash; check the format.</div>';
+  }
+
+  panel.style.display = 'block';
+});
+</script>
+</body>
+</html>
